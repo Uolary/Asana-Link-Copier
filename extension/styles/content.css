@@ -39,6 +39,17 @@
   stroke: #58a182;
 }
 
+/* Fallback container, used only when Asana's toast group isn't found */
+.alc-extension-toast-group {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
 .alc-extension-toast {
   pointer-events: auto;
   margin: 8px 12px;

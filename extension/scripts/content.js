@@ -17,9 +17,21 @@ const waitForElement = (selector, callback, options = { once: true }) => {
   });
 };
 
+const escapeHtml = (str) => str
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+// Google Sheets escapes a double quote inside a string by doubling it.
+const escapeSheetsString = (str) => str.replace(/"/g, '""');
+
 const copyToClipboard = (url, title, isShiftKey) => {
-  const textPlain = isShiftKey ? `=HYPERLINK("${url}";"${title}")` : title;
-  const textHtml = `<a href="${url}" target="_blank">${title}</a>`;
+  const textPlain = isShiftKey
+    ? `=HYPERLINK("${escapeSheetsString(url)}";"${escapeSheetsString(title)}")`
+    : title;
+  const textHtml = `<a href="${escapeHtml(url)}" target="_blank">${escapeHtml(title)}</a>`;
 
   navigator.clipboard.write([
     new ClipboardItem({
@@ -47,6 +59,29 @@ const toast = `
   </div>
 `;
 
+// Prefer Asana's own toast container so the toast looks native; if Asana
+// renames it or hasn't rendered it yet, fall back to our own container.
+const getToastGroup = () => {
+  let group = document.querySelector('[data-testid="DefaultToastGroup"], .DefaultToastGroup')
+    || document.querySelector('.alc-extension-toast-group');
+
+  if (!group) {
+    group = document.createElement('div');
+    group.className = 'alc-extension-toast-group';
+    document.body.appendChild(group);
+  }
+
+  return group;
+};
+
+const showToast = () => {
+  const group = getToastGroup();
+
+  group.insertAdjacentHTML('afterbegin', toast);
+
+  return group.firstElementChild;
+};
+
 waitForElement('.TaskPaneToolbar.TaskPane-header', (el) => {
   if (!el.querySelector('.alc-extension__btn')) {
     const firstOptionElement = el.querySelector('.SubtleHeartButton.TaskPaneToolbar-button');
@@ -69,11 +104,7 @@ waitForElement('.TaskPaneToolbar.TaskPane-header', (el) => {
 
       copyToClipboard(taskUrl, taskTitle, event.shiftKey);
 
-      iconPath.classList.remove('alc-extension__icon-path_gray');
-      iconPath.classList.add('alc-extension__icon-path_green');
-
-      document.querySelector('.DefaultToastGroup').insertAdjacentHTML('afterbegin', toast);
-
+      // Save to history before any UI work, so a UI failure can't skip it.
       const currentDate = new Date().toLocaleDateString();
       const currentTime = new Date().toLocaleTimeString([], {timeStyle: 'short'});
 
@@ -87,14 +118,21 @@ waitForElement('.TaskPaneToolbar.TaskPane-header', (el) => {
         console.log(`The link ${taskUrl} was copied to the clipboard.`);
       });
 
+      iconPath.classList.remove('alc-extension__icon-path_gray');
+      iconPath.classList.add('alc-extension__icon-path_green');
+
+      const toastElement = showToast();
+
       setTimeout(() => {
-        const toastElement = document.querySelector('.DefaultToastGroup .alc-extension-toast');
+        iconPath.classList.remove('alc-extension__icon-path_green');
+        iconPath.classList.add('alc-extension__icon-path_gray');
+
+        if (!toastElement?.isConnected) {
+          return;
+        }
 
         toastElement.classList.remove('alc-extension-toast__enter');
         toastElement.classList.add('alc-extension-toast__exit');
-
-        iconPath.classList.remove('alc-extension__icon-path_green');
-        iconPath.classList.add('alc-extension__icon-path_gray');
 
         setTimeout(() => {
           toastElement.remove();
